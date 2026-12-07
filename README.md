@@ -18,7 +18,7 @@ The useful point of boolmesh is that you can attach any value to a mesh and it s
 
 
 ## Usage
-The usage is intentionally simple, as the library exposes only one main function for end users. To perform a boolean operation, construct a mesh buffer structure (called a `Manifold`) from vertex positions and face indices, then call `compute_boolean()` to obtain the result.
+The usage is intentionally simple, with `compute_boolean` as the main entry point. To perform a boolean operation, construct a mesh buffer structure (called a `Manifold`) from vertex positions and face indices, then call `compute_boolean()` to obtain the result.
 
 Note: Input meshes must be manifold, meaning they must not contain boundaries or overlapping geometry.
 
@@ -44,3 +44,22 @@ Example of a Menger Sponge generator can be found in the examples folder.
 ```
  cargo run --package boolmesh --release --example menger_sponge --features=bevy,rayon,f32
 ```
+
+### Errors and face sources
+
+`compute_boolean` returns `Result<Manifold<S>, BooleanError>`. Match
+`BooleanError::Empty` for an operation with no result faces (for example, the
+intersection of disjoint meshes); `BooleanError::Failed(String)` contains other
+failure details. This replaces the earlier `String` error return type.
+
+`compute_boolean_with_sources(&a, &b, op)` returns `Ok((manifold, sources))` with one
+`Option<FaceSource>` per result face, in the same order. `operand` is 0 for `a`
+and 1 for `b`; `triangle` is the index in that operand's original constructor
+input, before filtering degenerate triangles and sorting faces. The mapping is
+also available as `Manifold::original_idx`. Both Boolean functions support
+per-corner values.
+
+Simplification can merge coplanar triangles, so a source identifies the input
+triangle's plane; the result face need not fit entirely within that triangle.
+`None` means no reference was retained. For chained operations, references are
+to the immediate operands, not to the original meshes in the chain.
