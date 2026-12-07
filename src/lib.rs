@@ -27,18 +27,45 @@ pub use crate::common::{Real, Vec2, Vec3, Vec4, Mat3, K_PRECISION};
 pub mod prelude {
     pub use crate::common::OpType;
     pub use crate::manifold::Manifold;
-    pub use crate::compute_boolean;
+    pub use crate::{compute_boolean, BooleanError};
 }
 
 pub trait Data: Clone + Send + Sync + std::fmt::Debug + PartialEq + Default + std::ops::Add<Output = Self> + std::ops::Mul<Real, Output = Self> {}
 impl<T> Data for T where T: Clone + Send + Sync + std::fmt::Debug + PartialEq + Default + std::ops::Add<Output = T> + std::ops::Mul<Real, Output = T> {}
 
 
+/// Why a Boolean gives no manifold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BooleanError {
+    /// The result has no faces, which a manifold cannot hold.
+    Empty,
+    /// The result could not be built.
+    Failed(String),
+}
+
+impl From<String> for BooleanError {
+    fn from(e: String) -> Self {
+        BooleanError::Failed(e)
+    }
+}
+
+impl std::fmt::Display for BooleanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BooleanError::Empty => write!(f, "the result is empty"),
+            BooleanError::Failed(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for BooleanError {}
+
+/// Compute a Boolean operation, returning `BooleanError::Empty` when no faces remain.
 pub fn compute_boolean<S: Data>(
     mp: &Manifold<S>,
     mq: &Manifold<S>,
     op: OpType,
-) -> Result<Manifold<S>, String> {
+) -> Result<Manifold<S>, BooleanError> {
     let eps = mp.eps.max(mq.eps);
     let tol = mp.tol.max(mq.tol);
 
@@ -63,13 +90,15 @@ pub fn compute_boolean<S: Data>(
         &mut trg.hs
     );
 
+    if trg.hs.is_empty() { return Err(BooleanError::Empty); }
+
     Manifold::new_impl(
         b45.ps,
         trg.hs,
         val,
         Some(eps),
         Some(tol)
-    )
+    ).map_err(BooleanError::from)
 }
 
 

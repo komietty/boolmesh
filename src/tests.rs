@@ -526,11 +526,11 @@ mod test_sphere_degenerate {
         }).sum::<f64>() / 6.
     }
 
-    // An empty result is reported as Err("empty pos matrix"); treat it as zero volume.
+    // An empty result has zero volume.
     fn boolean_volume(a: &Manifold, b: &Manifold, op: OpType) -> f64 {
         match compute_boolean(a, b, op) {
             Ok(m) => volume(&m),
-            Err(e) if e.contains("empty") => 0.,
+            Err(crate::BooleanError::Empty) => 0.,
             Err(e) => panic!("boolean failed: {e}"),
         }
     }
@@ -873,5 +873,29 @@ mod test_determinism {
                 assert_eq!(fingerprint(&compute_boolean(&block, &other, op()).unwrap()), first);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod test_sources {
+    use crate::prelude::*;
+
+    const POS: [f64; 12] = [0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1.];
+    // The degenerate first triangle must not shift the reported source indices.
+    const IDX: [usize; 15] = [0, 0, 0, 1, 2, 3, 0, 3, 2, 0, 1, 3, 0, 2, 1];
+
+    fn tet(offset: f64) -> Manifold {
+        let pos = POS.map(|x| x + offset);
+        Manifold::new(&pos, &IDX).unwrap()
+    }
+
+    #[test]
+    fn empty_and_failed_errors_are_distinct() {
+        let p = tet(0.);
+        assert_eq!(compute_boolean(&p, &p, OpType::Subtract).unwrap_err(), BooleanError::Empty);
+        let error = BooleanError::from(String::from("invalid topology"));
+        assert_eq!(error, BooleanError::Failed(String::from("invalid topology")));
+        assert_eq!(error.to_string(), "invalid topology");
+        let _: &dyn std::error::Error = &error;
     }
 }

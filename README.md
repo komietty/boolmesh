@@ -44,3 +44,10 @@ Example of a Menger Sponge generator can be found in the examples folder.
 ```
  cargo run --package boolmesh --release --example menger_sponge --features=bevy,rayon,f32
 ```
+
+### Errors
+
+`compute_boolean` returns `Result<Manifold<S>, BooleanError>`. Match
+`BooleanError::Empty` for an operation with no result faces (for example, the
+intersection of disjoint meshes); `BooleanError::Failed(String)` contains other
+failure details. This replaces the earlier `String` error return type.
