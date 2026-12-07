@@ -879,6 +879,7 @@ mod test_determinism {
 #[cfg(test)]
 mod test_sources {
     use crate::prelude::*;
+    use crate::Real;
 
     const POS: [f64; 12] = [0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1.];
     // The degenerate first triangle must not shift the reported source indices.
@@ -887,6 +888,57 @@ mod test_sources {
     fn tet(offset: f64) -> Manifold {
         let pos = POS.map(|x| x + offset);
         Manifold::new(&pos, &IDX).unwrap()
+    }
+
+    #[test]
+    fn original_indices_survive_filtering_and_sorting() {
+        let m = tet(0.);
+        for (hs, &original) in m.hs.chunks(3).zip(&m.original_idx) {
+            assert!((1..5).contains(&original));
+            for (h, &v) in hs.iter().zip(&IDX[3 * original..3 * original + 3]) {
+                assert_eq!(m.ps[h.tail].to_array(), [POS[3 * v] as Real, POS[3 * v + 1] as Real, POS[3 * v + 2] as Real]);
+            }
+        }
+    }
+
+    #[test]
+    fn sources_match_result_faces_for_all_operations() {
+        let p = tet(0.);
+        for offset in [0.2, 2.] {
+            let q = tet(offset);
+            for op in [OpType::Add, OpType::Subtract, OpType::Intersect] {
+                let empty = offset == 2. && matches!(op, OpType::Intersect);
+                let result = compute_boolean_with_sources(&p, &q, op);
+                if empty {
+                    assert_eq!(result.unwrap_err(), BooleanError::Empty);
+                    continue;
+                }
+                let (m, sources) = result.unwrap();
+                assert_eq!(sources.len(), m.nf);
+                for (hs, source) in m.hs.chunks(3).zip(sources) {
+                    let source = source.unwrap();
+                    assert!(source.operand <= 1);
+                    assert!((1..5).contains(&source.triangle));
+                    let input = if source.operand == 0 { &p } else { &q };
+                    let f = input.original_idx.iter().position(|&i| i == source.triangle).unwrap();
+                    let origin = input.ps[input.hs[3 * f].tail];
+                    for h in hs {
+                        assert!((m.ps[h.tail] - origin).dot(input.fns[f]).abs() < 1e-5);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sources_preserve_corner_values() {
+        let p = Manifold::new_with_values(&POS, &IDX, &[7. as Real; 15]).unwrap();
+        let pos = POS.map(|x| x + 0.2);
+        let q = Manifold::new_with_values(&pos, &IDX, &[7. as Real; 15]).unwrap();
+        let (m, sources) = compute_boolean_with_sources(&p, &q, OpType::Intersect).unwrap();
+        assert_eq!(sources.len(), m.nf);
+        assert_eq!(m.vals.len(), m.nh);
+        assert!(m.vals.iter().all(|&v| (v - 7.).abs() < 1e-5));
     }
 
     #[test]
