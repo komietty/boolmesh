@@ -174,7 +174,7 @@ impl Ecvt {
     pub fn ear_cost(&self, eps: Real, collider: &IdxCollider) -> Real {
         let dif = self.pos_l() - self.pos_r();
         let len = dif.length();
-        let scl = if len > eps { 4. / len.powf(2.) } else { Real::MAX };
+        let scl = if len > eps { 4. / (len * len) } else { Real::MAX };
         let center = (self.pos_l() + self.pos_r()) * 0.5;
         let radius = len * 0.5;
         let open_side = dif.normalize();
