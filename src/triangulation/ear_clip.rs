@@ -558,7 +558,8 @@ impl EarClip {
             return;
         }
         if v.borrow().is_convex(2. * self.eps) {
-            v.borrow_mut().cost = { v.borrow().ear_cost(self.eps, collider) };
+            let cost = v.borrow().ear_cost(self.eps, collider);
+            v.borrow_mut().cost = cost;
             let ptr = EvPtrMinCost(Rc::clone(v));
             v.borrow_mut().ear = Some(Rc::downgrade(&ptr.0));
             self.queue.insert(ptr);

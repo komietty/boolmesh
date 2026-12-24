@@ -29,6 +29,9 @@ pub struct Manifold<S = Real>  {
     pub vns: Vec<Vec3>,           // vert normals
     pub vals: Vec<S>,             // values on each corner (num of faces * 3)
     pub collider: MortonCollider, //
+    /// Each face's index in the constructor input, before filtering and sorting.
+    /// For Boolean results, indices refer to the intermediate result triangles.
+    pub original_idx: Vec<usize>,
     pub coplanar: Vec<i32>,       // indices of coplanar faces
 }
 
@@ -62,16 +65,19 @@ impl<S: Data> Manifold<S> {
             }
         }
 
+        let mut kept = Vec::new();
         // create halfedge container
         for (t, i) in idx.chunks(3).enumerate() {
             let v = [rmap[i[0]], rmap[i[1]], rmap[i[2]]];
             if v[0] == v[1] || v[1] == v[2] || v[2] == v[0] { continue; }
+            kept.push(t);
             hs.push(Half::new(v[0], v[1], usize::MAX, 3 * t));
             hs.push(Half::new(v[1], v[2], usize::MAX, 3 * t + 1));
             hs.push(Half::new(v[2], v[0], usize::MAX, 3 * t + 2));
         }
 
         let mut mfd = Self::new_impl(weld, hs, val.to_vec(), None, None)?;
+        mfd.original_idx = mfd.original_idx.iter().map(|&i| kept[i]).collect();
         if !mfd.vals.is_empty() { dedupe_values(&mut mfd.hs, &mfd.vals); }
         Ok(mfd)
     }
@@ -100,7 +106,7 @@ impl<S: Data> Manifold<S> {
         let collider = MortonCollider::new(&f_bb, &f_mt);
         let coplanar = compute_coplanar_idx(&ps, &hm.fns, &hs, eps);
 
-        let mfd = Manifold { hs, ps, vals, nv: hm.nv, nf: hm.nf, nh: hm.nh, bb, vns: hm.vns, fns: hm.fns, eps, tol, collider, coplanar };
+        let mfd = Manifold { original_idx: map, hs, ps, vals, nv: hm.nv, nf: hm.nf, nh: hm.nh, bb, vns: hm.vns, fns: hm.fns, eps, tol, collider, coplanar };
         if !mfd.is_manifold() { return Err("The input mesh is not manifold".into()); }
         Ok(mfd)
     }

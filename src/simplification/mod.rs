@@ -19,12 +19,67 @@ pub fn simplify_topology<S: Data>(
     nv_from_q: usize,
     eps: Real,
 ) {
+    // Triangulation can remove only part of a triangle. Complete these deletions
+    // before the vertex walks, which require fully paired or fully removed faces.
+    repair_mixed_triangles(hs);
     let nv = nv_from_p + nv_from_q;
     split_pinched_vert(hs, ps);
     dedupe_edges(ps, hs, ns, rs);
     collapse_short_edges(hs, ps, ns,     rs, nv, !vs.is_empty(), eps);
     collapse_collinear_edges(hs, ps, ns, rs, nv, !vs.is_empty(), eps);
     swap_degenerates(hs, ps, ns, rs, vs, nv, eps);
+}
+
+/// For each triangle containing a mix of defaulted and valid halfedges,
+/// complete the deletion: re-pair the neighbors of the valid halfedges to
+/// bridge the gap, then default all 3 halfedges. Iterates until converged
+/// (since re-pairing can expose new mixed triangles).
+///
+/// A halfedge is considered "defaulted" if `pair == usize::MAX`. This catches
+/// both fully-defaulted halfedges (from `tri_halfs` overlap removal) and
+/// halfedges whose twin was independently removed.
+fn repair_mixed_triangles(hs: &mut [Half]) {
+    let nt = hs.len() / 3;
+    loop {
+        let mut changed = false;
+        for t in 0..nt {
+            let i0 = t * 3;
+            let d0 = hs[i0].pair == usize::MAX;
+            let d1 = hs[i0 + 1].pair == usize::MAX;
+            let d2 = hs[i0 + 2].pair == usize::MAX;
+            let defaulted = d0 as u32 + d1 as u32 + d2 as u32;
+            if defaulted == 0 || defaulted == 3 { continue; }
+
+            // Collect indices of the non-defaulted halfedges' pairs (twins
+            // in other triangles) so we can bridge them.
+            let mut valid_twins: [usize; 3] = [usize::MAX; 3];
+            let mut n = 0;
+            for k in 0..3 {
+                let p = hs[i0 + k].pair;
+                if p != usize::MAX && p < hs.len() {
+                    valid_twins[n] = p;
+                    n += 1;
+                }
+            }
+
+            // Bridge neighbors: re-pair them to each other. When n == 2 we
+            // connect them cleanly. When n == 1 the single twin becomes a
+            // boundary halfedge — its pair propagates as MAX and this
+            // triangle's neighbor will be picked up on the next iteration.
+            if n == 2 {
+                hs[valid_twins[0]].pair = valid_twins[1];
+                hs[valid_twins[1]].pair = valid_twins[0];
+            } else if n == 1 {
+                hs[valid_twins[0]].pair = usize::MAX;
+            }
+
+            for k in 0..3 {
+                hs[i0 + k] = Half { prop: hs[i0 + k].prop, ..Half::default() };
+            }
+            changed = true;
+        }
+        if !changed { break; }
+    }
 }
 
 fn head_of(hs: &[Half], i: usize) -> usize { hs[i].head }
@@ -152,3 +207,34 @@ fn is01_longest_2d(
     e01 > e12 && e01 > e20
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mixed_triangle_bridges_surviving_twins() {
+        let mut hs = vec![Half::default(); 9];
+        for (a, b) in [(1, 3), (2, 6), (4, 8), (5, 7)] {
+            hs[a] = Half::new(0, 1, b, a);
+            hs[b] = Half::new(1, 0, a, b);
+        }
+        repair_mixed_triangles(&mut hs);
+        assert!(hs[..3].iter().all(|h| h.pair().is_none()));
+        assert_eq!(hs[1].prop, 1);
+        assert_eq!(hs[3].pair, 6);
+        assert_eq!(hs[6].pair, 3);
+        assert!(hs[3..].iter().enumerate().all(|(i, h)| hs[h.pair].pair == i + 3));
+    }
+
+    #[test]
+    fn mixed_triangle_deletion_propagates_to_earlier_triangles() {
+        let mut hs = vec![Half::default(); 6];
+        for (a, b) in [(0, 3), (1, 2)] {
+            hs[a] = Half::new(0, 1, b, a);
+            hs[b] = Half::new(1, 0, a, b);
+        }
+        repair_mixed_triangles(&mut hs);
+        assert!(hs.iter().all(|h| h.pair().is_none()));
+    }
+}
