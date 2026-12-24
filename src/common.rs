@@ -8,6 +8,7 @@ mod precision {
     pub type Vec4 = glam::Vec4;
     pub type Mat3 = glam::Mat3A;
     pub type Real = f32;
+    pub fn acos(x: Real) -> Real { libm::acosf(x) }
     pub const K_PRECISION: Real = 1e-4;
 }
 
@@ -18,12 +19,15 @@ mod precision {
     pub type Vec4 = glam::DVec4;
     pub type Mat3 = glam::DMat3;
     pub type Real = f64;
+    pub fn acos(x: Real) -> Real { libm::acos(x) }
     pub const K_PRECISION: f64 = 1e-12;
 }
 
 pub type Vec2u = glam::USizeVec2;
 pub type Vec3u = glam::USizeVec3;
 pub use precision::{Real, Vec2, Vec3, Vec4, Mat3, K_PRECISION};
+// `Real::acos` calls the platform's C library, which may round the last bit differently.
+pub(crate) use precision::acos;
 pub const K_BEST: Real = Real::MIN;
 
 

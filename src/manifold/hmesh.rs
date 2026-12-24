@@ -4,6 +4,7 @@
 
 use std::f64::consts::PI;
 use crate::{Vec3, Vec2u, Vec3u, Real};
+use crate::common::acos;
 #[cfg(feature = "rayon")] use rayon::prelude::*;
 
 /// Hmesh preserves the order of pos and idx in any cases.
@@ -188,7 +189,7 @@ impl Hmesh {
             let dot = -e_prev.dot(e_curr);
             let phi = if      dot >=  1. { 0. }
                       else if dot <= -1. { PI as Real }
-                      else               { dot.acos() };
+                      else               { acos(dot) };
             vns[i_curr] += fns[i] * phi;
         }}
 

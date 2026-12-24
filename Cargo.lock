@@ -1731,6 +1731,7 @@ version = "0.2.3"
 dependencies = [
  "bevy",
  "glam 0.32.1",
+ "libm",
  "rayon",
 ]
 
